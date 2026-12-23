@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Corridor60 3D v5 — Smart City Multi-Zone Loop &amp; P&amp;DC</title>
+  <link rel="stylesheet" href="/static/style.css?v=8" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <div>
+        <h1>Corridor60 3D <span class="ver-pill">v5</span></h1>
+        <p>6-Zone Irregular Smart City Loop (CAM A → F) • Anti-Overspeeding &amp; MS-MPI/CUDA Lab</p>
+      </div>
+    </div>
+    <nav class="tabs">
+      <button class="tab active" data-tab="driveTab">3D Smart City Drive</button>
+      <button class="tab" data-tab="benchTab">P&amp;DC Scaling Lab</button>
+      <button class="tab" data-tab="signalTab">Smart Signal (Adaptive)</button>
+    </nav>
+    <div class="weather-ctrl">
+      <label for="plateInput">Plate:</label>
+      <input id="plateInput" type="text" value="ICT-2026" maxlength="10" class="plate-input" />
+      <label for="weatherSelect">Weather:</label>
+      <select id="weatherSelect">
+        <option value="clear">Clear</option>
+        <option value="rain">Rain (×0.80)</option>
+        <option value="fog">Fog (×0.65)</option>
+        <option value="night">Night (×0.85)</option>
+        <option value="school_rush">School Rush (×0.67)</option>
+      </select>
+      <label class="em-toggle">
+        <input type="checkbox" id="emergencyToggle" />
+        <span>Emergency</span>
+      </label>
+    </div>
+  </header>
+
+  <!-- TAB 1: 3D SMART CITY LOOP -->
+  <main id="driveTab" class="tab-panel active">
+    <div class="viewport-wrap">
+      <div id="threeContainer"></div>
+
+      <!-- Camera Flash Overlay -->
+      <div id="cameraFlash" class="camera-flash"></div>
+
+      <!-- Active Zone Banner Strip -->
+      <div class="heatmap-strip">
+        <span class="hm-seg zone-pill" id="activeZonePill">Zone 1: School Zone (30 km/h)</span>
+        <span class="hm-seg" id="isaStatusPill">ISA Shield: OFF</span>
+        <span class="hm-seg ai-flag" id="aiViolationBadge">AI Caught: 0</span>
+        <span class="hm-seg" id="signal3dPill">Signal: GREEN</span>
+        <span class="hm-seg hump-warn hidden" id="humpWarnPill">SPEED HUMP AHEAD</span>
+      </div>
+
+      <!-- Live 2D Irregular Loop Minimap -->
+      <div class="minimap-box">
+        <div class="minimap-title">SMART CITY LOOP (A→F)</div>
+        <canvas id="minimapCanvas" width="165" height="165"></canvas>
+      </div>
+
+      <!-- Minimal Floating HUD -->
+      <div class="hud-left">
+        <div class="sign-circle" id="hudLimit">30</div>
+        <div class="speed-box">
+          <div class="speed-val" id="hudSpeed">0</div>
+          <div class="speed-unit">km/h</div>
+        </div>
+        <div class="plate-pill" id="hudPlate">ICT-2026</div>
+      </div>
+
+      <div class="hud-right">
+        <div class="mini-stat"><span>Lap Progress</span><b id="hudDist">0.00 / 12.00 km</b></div>
+        <div class="mini-stat"><span>Elapsed Time</span><b id="hudTime">0.0 min</b></div>
+        <div class="mini-stat"><span>Zone Limit</span><b id="hudZoneLim">30 km/h</b></div>
+        <div class="mini-stat"><span>Zone Avg</span><b id="hudAvg">-- km/h</b></div>
+      </div>
+
+      <div class="controls-bar">
+        <span><b>W/↑</b> Gas</span>
+        <span><b>S/↓</b> Brake</span>
+        <span><b>A/D</b> Lane</span>
+        <span><b>Space</b> Boost</span>
+        <span><b>C</b> Cam</span>
+        <button id="btnISA" class="btn-sm shield">Safety Shield (ISA)</button>
+        <button id="btn3DSigMode" class="btn-sm shield">3D Signal: Adaptive</button>
+        <button id="btnBeep" class="btn-sm">Alert Audio: ON</button>
+        <button id="btnAutoDrive" class="btn-sm">Demo "Yo-Yo" AI</button>
+        <button id="btnReset" class="btn-sm primary">Restart Lap</button>
+      </div>
+
+      <!-- Gantry Flash Toast -->
+      <div id="gantryToast" class="toast hidden"></div>
+
+      <!-- E-Challan Receipt Popup -->
+      <div id="challanModal" class="challan-modal hidden">
+        <div class="challan-card">
+          <div class="challan-header">
+            <span class="challan-badge" id="chBadge">E-CHALLAN ISSUED</span>
+            <button id="btnCloseChallan" class="close-btn">&times;</button>
+          </div>
+          <div class="challan-body">
+            <div class="ch-row"><span>Plate No.</span><b id="chPlate">ICT-2026</b></div>
+            <div class="ch-row"><span>Timestamp</span><b id="chTime">--</b></div>
+            <div class="ch-row"><span>Overall Avg / Limit</span><b id="chSpeed">--</b></div>
+            <div class="ch-row"><span>Violated Zones</span><b id="chZones">0 / 6</b></div>
+            <div class="ch-row"><span>Fine Amount</span><b id="chFine" class="fine-txt">PKR 0</b></div>
+            <div class="ch-tags" id="chTags"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Side Panel -->
+    <aside class="side-panel">
+      <div class="card">
+        <h3>6-Zone Checkpoint Verdicts (A → F)</h3>
+        <div id="cpList">
+          <div class="cp-row"><span>CAM A → B (School)</span><b id="cp0Status">Waiting</b></div>
+          <div class="cp-row"><span>CAM B → C (Hospital)</span><b id="cp1Status">Waiting</b></div>
+          <div class="cp-row"><span>CAM C → D (Residential)</span><b id="cp2Status">Waiting</b></div>
+          <div class="cp-row"><span>CAM D → E (Downtown)</span><b id="cp3Status">Waiting</b></div>
+          <div class="cp-row"><span>CAM E → F (School 2)</span><b id="cp4Status">Waiting</b></div>
+          <div class="cp-row"><span>CAM F → A (Arterial)</span><b id="cp5Status">Waiting</b></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Enforcement Verdict &amp; License</h3>
+        <div id="verdictBadge" class="verdict-pill neutral">Complete the loop CAM A → F</div>
+        <div class="kv-grid">
+          <div><span>Fine (PKR)</span><b id="vFine">0</b></div>
+          <div><span>Points Left</span><b id="vPoints">100 / 100</b></div>
+          <div><span>Offenses</span><b id="vOffenses">0</b></div>
+          <div><span>Status</span><b id="vStatus">ACTIVE</b></div>
+        </div>
+        <div id="profileFlags" class="flags-row"></div>
+      </div>
+
+      <div class="card">
+        <h3>Speed vs. Active Zone Limit (0 → 12 km)</h3>
+        <canvas id="telemetryChart" width="320" height="115"></canvas>
+      </div>
+
+      <div class="card">
+        <h3>Recent Runs Leaderboard (Last 5)</h3>
+        <table class="mini-table" id="leaderTable">
+          <thead>
+            <tr><th>Plate</th><th>Weather</th><th>Avg</th><th>Fine</th><th>Verdict</th></tr>
+          </thead>
+          <tbody>
+            <tr><td colspan="5" class="muted">Complete a lap to log here.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h3>Real P&amp;DC Dispatch (100k Vehicles)</h3>
+        <div id="pdcLiveOut" class="pdc-out">Complete a lap to dispatch your timestamps + 100,000 city cars to the Flask/MPI engine.</div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- TAB 2: SCALING LAB -->
+  <main id="benchTab" class="tab-panel bench-panel">
+    <div class="bench-controls card">
+      <div>
+        <label for="benchVehicles">Vehicle Pairs (N):</label>
+        <select id="benchVehicles">
+          <option value="50000">50,000</option>
+          <option value="100000" selected>100,000</option>
+          <option value="250000">250,000</option>
+          <option value="500000">500,000</option>
+        </select>
+      </div>
+      <button id="btnRunBench" class="btn-sm primary">Run Scaling Benchmark</button>
+      <button id="btnRunSweep" class="btn-sm">Run Full Sweep (50k→500k)</button>
+      <button id="btnExportCsv" class="btn-sm success">Download Benchmark CSV</button>
+      <span id="benchStatus" class="muted">Executes Python Sequential, MS-MPI (1/2/4 ranks), and checks CUDA availability.</span>
+    </div>
+
+    <div class="bench-grid">
+      <div class="card">
+        <h3>Benchmark Results</h3>
+        <table id="benchTable">
+          <thead>
+            <tr>
+              <th>Platform</th>
+              <th>Time (ms)</th>
+              <th>Violations</th>
+              <th>Tailgating</th>
+              <th>Clone Flags</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td colspan="5" class="muted">Click "Run Scaling Benchmark" to populate.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h3>Execution Time (ms)</h3>
+        <canvas id="benchChart" width="460" height="220"></canvas>
+      </div>
+    </div>
+
+    <div class="bench-grid">
+      <div class="card">
+        <h3>Amdahl's Law: Speedup (S = T₁ / Tₚ)</h3>
+        <canvas id="speedupChart" width="460" height="190"></canvas>
+      </div>
+      <div class="card">
+        <h3>Parallel Efficiency (E = S / p)</h3>
+        <canvas id="efficiencyChart" width="460" height="190"></canvas>
+      </div>
+    </div>
+
+    <div class="bench-grid">
+      <div class="card">
+        <h3>MPI Rank Breakdown (Who Did What — 4 Ranks)</h3>
+        <div id="rankBreakdown" class="rank-list">
+          <div class="muted">Run a scaling benchmark to view per-rank Scatter/Halo/Compute stats.</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Real Traffic Dataset / CSV Replay Mode</h3>
+        <div class="csv-upload-row">
+          <input type="file" id="csvFileInput" accept=".csv" />
+          <button id="btnUploadCsv" class="btn-sm primary">Evaluate CSV Log</button>
+        </div>
+        <div id="csvResultSummary" class="pdc-out" style="margin-top:8px;">Upload <code>sample_traffic_log.csv</code> (included in the project folder) or your own CSV.</div>
+        <table class="mini-table" id="csvTable" style="margin-top:8px; display:none;">
+          <thead>
+            <tr><th>Plate</th><th>Zone</th><th>Avg km/h</th><th>Limit</th><th>Status</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  
+  <!-- TAB 3: SIDE-BY-SIDE SMART SIGNAL RACE -->
+  <main id="signalTab" class="tab-panel signal-panel-v8">
+    <div class="race-top card">
+      <div class="race-controls">
+        <button id="sigToggleRun" class="btn-sm primary">Pause</button>
+        <button id="sigPresetUneven" class="btn-sm">Many / 1 / Many / 2</button>
+        <button id="sigPresetRush" class="btn-sm">Rush Hour</button>
+        <button id="sigPresetSparse" class="btn-sm">Sparse</button>
+        <button id="sigDispatchAmb" class="btn-sm danger-btn">🚑 Dispatch Ambulance</button>
+        <button id="sigResetStats" class="btn-sm">Reset Race</button>
+        <label class="em-toggle" style="color:#cbd5e1; margin-left:6px;">
+          <input type="checkbox" id="sigAutoSpawn" checked />
+          <span>Auto-Spawn</span>
+        </label>
+      </div>
+      <div class="race-scoreboard">
+        <div class="rb-box adapt">
+          <span>Adaptive Cleared</span><b id="raceAdaptCleared">0</b>
+          <span>Avg Wait</span><b id="raceAdaptWait">0.0s</b>
+          <span>Saved</span><b id="raceAdaptSaved" style="color:#34d399;">0s</b>
+        </div>
+        <div class="hm-seg zone-pill" id="raceWinnerPill">Tie — Watch Empty Cut-Offs!</div>
+        <div class="rb-box fixed">
+          <span>Fixed Cleared</span><b id="raceFixedCleared">0</b>
+          <span>Avg Wait</span><b id="raceFixedWait">0.0s</b>
+          <span>Wasted</span><b id="raceFixedWasted" style="color:#f87171;">0s</b>
+        </div>
+      </div>
+    </div>
+
+    <div class="race-main">
+      <div class="dual-canvases">
+        <canvas id="sigAdaptiveCanvas" width="430" height="400"></canvas>
+        <canvas id="sigFixedCanvas" width="430" height="400"></canvas>
+      </div>
+
+      <aside class="side-panel" style="max-height: 410px;">
+        <div class="card">
+          <h3>Adaptive Road Loop Sensors</h3>
+          <table class="mini-table" id="sigLaneTable">
+            <thead><tr><th>Lane</th><th>Queue</th><th>Sensor</th><th>State</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="sig-add-row">
+            <button id="sigAddLane0" class="btn-sm">+2 N</button>
+            <button id="sigAddLane1" class="btn-sm">+2 E</button>
+            <button id="sigAddLane2" class="btn-sm">+2 S</button>
+            <button id="sigAddLane3" class="btn-sm">+2 W</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Early Cut-Off Log (Adaptive)</h3>
+          <table class="mini-table" id="sigLogTable">
+            <thead><tr><th>Lane</th><th>Used/Alloc</th><th>Saved</th><th>Reason</th></tr></thead>
+            <tbody><tr><td colspan="4" class="muted">Switching log appears here.</td></tr></tbody>
+          </table>
+        </div>
+      </aside>
+    </div>
+
+    <div class="sig-sliders-v8 card">
+      <label>Sensor Distance: <b id="sigSensorDistVal">65 m</b>
+        <input id="sigSensorDist" type="range" min="25" max="90" value="65" />
+      </label>
+      <label>Max Green Limit: <b id="sigMaxGreenVal">60 s</b>
+        <input id="sigMaxGreen" type="range" min="30" max="90" step="5" value="60" />
+      </label>
+      <label>Demo Speed: <b id="sigSimSpeedVal">4×</b>
+        <input id="sigSimSpeed" type="range" min="1" max="10" value="4" />
+      </label>
+    </div>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="/static/game3d.js?v=9"></script>
+  <script src="/static/smart_signal.js?v=2"></script>
+</body>
+</html>
